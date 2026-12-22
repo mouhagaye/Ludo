@@ -6,9 +6,11 @@
   <meta name="theme-color" content="#0F3D2E">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ludo">
   <title>Ludo</title>
   <link rel="icon" href="icone.png">
-  <link rel="apple-touch-icon" href="icone.png">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <style>
     html, body { margin: 0; height: 100%; background: #0F3D2E; overflow: hidden; }
     canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none; }
@@ -25,13 +27,18 @@
     <div id="track"><div id="bar"></div></div>
     <div id="text">Le jeu arrive...</div>
   </div>
-  <script src="Build/5891a5dd35fba18fc7dd295be885a51f.loader.js"></script>
+  <script>
+    // Le navigateur propose l'installation dès l'ouverture : on la garde pour le bouton du jeu.
+    addEventListener("beforeinstallprompt", event => { event.preventDefault(); window.installPrompt = event; });
+    addEventListener("appinstalled", () => { window.appInstalled = true; });
+  </script>
+  <script src="Build/ceae54a7134e5ee5f062bfd7bf0849f5.loader.js"></script>
   <script>
     const text = document.getElementById("text");
     createUnityInstance(document.getElementById("unity-canvas"), {
-      dataUrl: "Build/5458b862a4a811707737a26ffcd10047.data.unityweb",
-      frameworkUrl: "Build/30c74b89325cc6e4029da966c10cfee5.framework.js.unityweb",
-      codeUrl: "Build/2d42958c76468bb08a50cf17ca7832d9.wasm.unityweb",
+      dataUrl: "Build/cd3ddf48a2299c0d9cb4b6d25265739f.data.unityweb",
+      frameworkUrl: "Build/bf7b566962b18b5ea35a6fca41c26b8f.framework.js.unityweb",
+      codeUrl: "Build/febfcacf24ddddb354b8314aa7430a8d.wasm.unityweb",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "Mouhagaye",
       productName: "Ludo",
