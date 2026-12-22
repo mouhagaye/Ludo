@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Ludo</title>
+<style>body { margin: 0; height: 100vh; display: grid; place-items: center; background: #0F3D2E; color: #fff; font: 600 18px system-ui, sans-serif; text-align: center; }</style></head>
+<body><p>C'est fini. Tu peux fermer cette page et revenir au jeu.</p>
+<script>
+  // Google et Facebook mettent la réponse après le #, qui n'est jamais envoyé au serveur du site.
+  const answer = new URLSearchParams(location.hash.slice(1) || location.search);
+  history.replaceState(null, "", location.pathname);
+  const channel = new BroadcastChannel("ludo-connexion");
+  channel.postMessage({ state: answer.get("state"), token: answer.get("id_token") || answer.get("access_token") });
+  channel.close();
+  setTimeout(() => window.close(), 300);
+</script></body></html>
