@@ -32,13 +32,13 @@
     addEventListener("beforeinstallprompt", event => { event.preventDefault(); window.installPrompt = event; });
     addEventListener("appinstalled", () => { window.appInstalled = true; });
   </script>
-  <script src="Build/5cf9fd36ce6333113011162376ead46d.loader.js"></script>
+  <script src="Build/118ce730a55718584e6f3ac837613dac.loader.js"></script>
   <script>
     const text = document.getElementById("text");
     createUnityInstance(document.getElementById("unity-canvas"), {
-      dataUrl: "Build/2024e5e0d31bdf0a497c30004bff5f34.data.unityweb",
-      frameworkUrl: "Build/bf7b566962b18b5ea35a6fca41c26b8f.framework.js.unityweb",
-      codeUrl: "Build/cf8892ba5941862c812bba750c40f67a.wasm.unityweb",
+      dataUrl: "Build/e6fb7806982559718b3cbd6536910272.data.unityweb",
+      frameworkUrl: "Build/92a5fecf6cd32c98da1f033d4bc7644f.framework.js.unityweb",
+      codeUrl: "Build/e5a7e1128b0626503c74da2840f1d248.wasm.unityweb",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "Mouhagaye",
       productName: "Ludo",
@@ -46,6 +46,8 @@
       // Les numéros publics donnés par Google et Facebook. Vide : le bouton est caché.
       googleClient: "",
       facebookApp: "",
+      // L'adresse de la page de connexion chez Netlify, avec "/" à la fin. Vide : pas de connexion.
+      accountPage: "",
       devicePixelRatio: Math.min(window.devicePixelRatio, 2),
     }, progress => { document.getElementById("bar").style.width = 100 * progress + "%"; })
       .then(() => document.getElementById("loading").remove())

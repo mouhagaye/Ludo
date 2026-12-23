@@ -7,8 +7,17 @@
   // Google et Facebook mettent la réponse après le #, qui n'est jamais envoyé au serveur du site.
   const answer = new URLSearchParams(location.hash.slice(1) || location.search);
   history.replaceState(null, "", location.pathname);
-  const channel = new BroadcastChannel("ludo-connexion");
-  channel.postMessage({ state: answer.get("state"), token: answer.get("id_token") || answer.get("access_token") });
-  channel.close();
-  setTimeout(() => window.close(), 300);
+  const state = answer.get("state"), token = answer.get("id_token") || answer.get("access_token");
+  if (state && state === sessionStorage.getItem("ludo-connexion")) {
+    // Le jeu a laissé sa place à la page de connexion : il revient et trouve la réponse.
+    sessionStorage.removeItem("ludo-connexion");
+    sessionStorage.setItem("ludo-jeton", token || "");
+    location.replace("./");
+  } else {
+    // Le jeu attend dans une autre fenêtre.
+    const channel = new BroadcastChannel("ludo-connexion");
+    channel.postMessage({ state, token });
+    channel.close();
+    setTimeout(() => window.close(), 300);
+  }
 </script></body></html>
