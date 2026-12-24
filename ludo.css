@@ -19,3 +19,7 @@
 .fleche.milieu { left: calc(50% - 27px); }
 .fleche.droite { right: 14px; }
 @keyframes saute { to { transform: translateY(-16px); } }
+/* Pour écrire au téléphone, Unity ouvre sa propre barre blanche en bas de la page. Le texte s'écrit déjà dans le jeu :
+   on rend la barre invisible, et on la met là où le joueur a touché pour que le clavier ne cache pas le champ. */
+body > div[style*="position: fixed"][style*="14pt"] { top: var(--touche, 50%) !important; bottom: auto !important; opacity: 0 !important; pointer-events: none; }
+body > div[style*="position: fixed"][style*="14pt"] input { font-size: 16px; }

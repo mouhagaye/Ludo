@@ -11,6 +11,11 @@ window.ludo = (() => {
   addEventListener("appinstalled", () => { window.appInstalled = true; });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(error => console.warn(error));
 
+  // Le champ touché dans le jeu : ludo.css y met la barre invisible où le téléphone écrit, pour que le clavier ne le cache pas.
+  addEventListener("pointerdown", event => document.documentElement.style.setProperty("--touche", event.clientY + "px"), true);
+  // Certains téléphones font glisser la page pour le clavier : elle revient à sa place après.
+  addEventListener("focusout", () => setTimeout(() => scrollTo(0, 0), 250));
+
   const share = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 6.5 12 3l4 3.5M8 10H6v11h12V10h-2"/></svg>';
   const add = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
   const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17M5 13l7 7 7-7"/></svg>';
