@@ -19,36 +19,203 @@
     #loading img { width: 128px; border-radius: 28px; }
     #track { width: 220px; height: 12px; border-radius: 6px; background: #0A2C21; overflow: hidden; }
     #bar { width: 0; height: 100%; background: #FCD116; transition: width .2s; }
+    #text { padding: 0 24px; min-height: 2.6em; line-height: 1.3; }
+    #hint { padding: 0 32px; margin-top: -12px; min-height: 2.6em; max-width: 340px; font-size: 15px; font-weight: 500; line-height: 1.35; color: #BFD8CC; }
+    #loading button { border: 0; border-radius: 14px; padding: 16px 32px; background: #FCD116; color: #1E2B12; font: inherit; }
   </style>
 </head>
 <body>
   <canvas id="unity-canvas" tabindex="-1"></canvas>
   <div id="loading">
-    <img src="icone.png" alt="">
+    <img src="icone-192.png" alt="">
     <div id="track"><div id="bar"></div></div>
     <div id="text">Le jeu arrive...</div>
+    <div id="hint"></div>
   </div>
-  <script src="ludo.js"></script>
-  <script src="Build/5d6e31b05b80b1725423d73a6cbcf81e.loader.js"></script>
   <script>
-    const text = document.getElementById("text");
-    ludo.chooseWhere().then(() => createUnityInstance(document.getElementById("unity-canvas"), {
-      dataUrl: "Build/37bf8a27ee14f3a31a77bc39c23f6c57.data.unityweb",
-      frameworkUrl: "Build/60c707728335d06f9d302367306df086.framework.js.unityweb",
-      codeUrl: "Build/9e585f00bf34db4344e784f286f95311.wasm.unityweb",
-      streamingAssetsUrl: "StreamingAssets",
-      companyName: "Mouhagaye",
-      productName: "Ludo",
-      productVersion: "1.0",
-      // Les numéros publics donnés par Google et Facebook. Vide : le bouton est caché.
-      googleClient: "",
-      facebookApp: "",
-      // L'adresse de la page de connexion chez Netlify, avec "/" à la fin. Vide : pas de connexion.
-      accountPage: "https://ludo-connexion.netlify.app/",
-      devicePixelRatio: Math.min(window.devicePixelRatio, 2),
-    }, progress => { document.getElementById("bar").style.width = 100 * progress + "%"; }))
-      .then(() => document.getElementById("loading").remove())
-      .catch(error => { console.error(error); text.textContent = "Le jeu n'a pas pu démarrer. Recharge la page."; });
+    // Télécharge le jeu par petits morceaux et garde chacun dès qu'il arrive.
+    // Une coupure ne fait jamais tout recommencer : on reprend où on en était, même après avoir fermé la page.
+    window.charge = (() => {
+      const STORE = "ludo-jeu", AT_ONCE = 4, STALL = 15000;
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const store = "caches" in window ? caches.open(STORE).catch(() => null) : Promise.resolve(null);
+      const waiting = [];
+      let running = 0, done = 0, fresh = 0, troubled = 0, onChange = () => {};
+
+      // Après un échec, on attend un peu plus à chaque fois. Le retour d'internet réveille tout de suite.
+      const pause = tries => new Promise(resolve => {
+        const end = () => { removeEventListener("online", end); clearTimeout(timer); resolve(); };
+        const timer = setTimeout(end, Math.min(8000, 500 * 2 ** tries));
+        addEventListener("online", end);
+      });
+
+      const count = (bytes, isNew) => { done += bytes; if (isNew) fresh += bytes; onChange(); };
+
+      // Un morceau du jeu, depuis le téléphone s'il y est déjà.
+      async function part(url, size) {
+        const kept = await store;
+        try {
+          const known = kept && await kept.match(url);
+          const blob = known && await known.blob();
+          if (blob && blob.size === size) { count(size, false); return blob; }
+        } catch (error) { console.warn(error); }
+
+        let pieces = [], got = 0, tries = 0;
+        while (got < size) {
+          const control = new AbortController();
+          let timer, trouble = false;
+          const alive = () => { clearTimeout(timer); timer = setTimeout(() => control.abort(), STALL); };
+          try {
+            alive();
+            const answer = await fetch(url, { signal: control.signal, headers: got ? { Range: `bytes=${got}-` } : {} });
+            if (answer.status === 404) throw Object.assign(new Error("404 " + url), { gone: true });
+            if (!answer.ok) throw new Error(answer.status + " " + url);
+            if (got && answer.status !== 206) { count(-got, true); pieces = []; got = 0; }
+            const reader = answer.body.getReader();
+            for (;;) {
+              const { done: end, value } = await reader.read();
+              if (end) break;
+              alive();
+              pieces.push(value);
+              got += value.length;
+              tries = 0;
+              count(value.length, true);
+            }
+            if (got > size) { count(-got, true); pieces = []; got = 0; throw new Error("Mauvaise taille : " + url); }
+            if (got < size) throw new Error("Coupé : " + url);
+          } catch (error) {
+            if (error.gone) throw error;
+            trouble = true;
+            console.warn(String(error));
+          } finally { clearTimeout(timer); }
+          if (!trouble) continue;
+          const isWeak = tries > 0;
+          if (isWeak) troubled++;
+          onChange();
+          await pause(tries++);
+          if (isWeak) troubled--;
+          onChange();
+        }
+        const blob = new Blob(pieces);
+        // Plus de place sur le téléphone : on joue quand même, sans le garder.
+        try { if (kept) await kept.put(url, new Response(blob)); } catch (error) { console.warn(error); }
+        return blob;
+      }
+
+      // Quelques morceaux à la fois : le réseau d'un téléphone n'en supporte pas trop.
+      function queue(work) {
+        return new Promise((resolve, reject) => {
+          waiting.push(() => work().then(resolve, reject).finally(() => { running--; next(); }));
+          next();
+        });
+      }
+      function next() { while (running < AT_ONCE && waiting.length) { running++; waiting.shift()(); } }
+
+      /** Un fichier entier, sous forme d'adresse que la page peut ouvrir. */
+      async function file(entry, type) {
+        const blobs = await Promise.all(entry.parts.map(([url, size]) => queue(() => part(url, size))));
+        let blob = new Blob(blobs, { type });
+        // Le navigateur sait parfois ouvrir le fichier lui-même : c'est plus rapide que de laisser faire le jeu.
+        if (entry.packed && "DecompressionStream" in window) {
+          try { blob = new Blob([await new Response(blob.stream().pipeThrough(new DecompressionStream(entry.packed))).blob()], { type }); }
+          catch (error) { console.info("Le jeu ouvre lui-même ses fichiers."); }
+        }
+        return URL.createObjectURL(blob);
+      }
+
+      /** Efface les morceaux des anciennes versions et l'ancien rangement de Unity. */
+      async function clean(files) {
+        try {
+          const kept = await store, urls = new Set(Object.values(files).flatMap(f => f.parts.map(p => new URL(p[0], location.href).href)));
+          if (kept) for (const request of await kept.keys()) if (!urls.has(request.url)) await kept.delete(request);
+          indexedDB.deleteDatabase("UnityCache");
+          for (const name of await caches.keys()) if (name.startsWith("UnityCache")) await caches.delete(name);
+        } catch (error) { console.warn(error); }
+      }
+
+      const script = url => new Promise((resolve, reject) => {
+        const tag = document.createElement("script");
+        tag.src = url;
+        tag.onload = resolve;
+        tag.onerror = () => reject(new Error("Script illisible"));
+        document.head.append(tag);
+      });
+
+      return { file, script, clean, wait, get done() { return done; }, get fresh() { return fresh; }, get isTroubled() { return troubled > 0; }, set onChange(action) { onChange = action; } };
+    })();
+  </script>
+  <script>
+    // La liste des morceaux du jeu, écrite à la fabrication (voir GameBuild).
+    const files = { loader: { parts: [["Build/fed71e75069a6ec62e5ee02142931233-0.part", 118806]] }, framework: { packed: "brotli", parts: [["Build/ff19170561aecb3e06c97460015cfeb3-0.part", 71306]] }, code: { packed: "brotli", parts: [["Build/f2326a49c9fab30897d25a5c165c1485-0.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-1.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-2.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-3.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-4.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-5.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-6.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-7.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-8.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-9.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-10.part", 524288], ["Build/f2326a49c9fab30897d25a5c165c1485-11.part", 89885]] }, data: { packed: "brotli", parts: [["Build/c8f330a6bfe8124f584252dcced79f90-0.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-1.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-2.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-3.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-4.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-5.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-6.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-7.part", 524288], ["Build/c8f330a6bfe8124f584252dcced79f90-8.part", 103532]] }, page: { parts: [["Build/401dd2f6ba761c6717a0df0e887a2f2e-0.part", 8169]] } };
+    const text = document.getElementById("text"), bar = document.getElementById("bar"), hint = document.getElementById("hint");
+    const total = Object.values(files).reduce((sum, file) => sum + file.parts.reduce((size, part) => size + part[1], 0), 0);
+    const megabytes = bytes => (bytes / 1e6).toFixed(1).replace(".", ",");
+    let isStarting = false;
+
+    function showDownload() {
+      if (isStarting) return;
+      bar.style.width = 85 * charge.done / total + "%";
+      text.textContent = charge.isTroubled ? "Connexion faible. On garde ce qui est déjà arrivé et on continue..."
+        : charge.fresh > 0 ? `Le jeu arrive... ${megabytes(charge.done)} sur ${megabytes(total)} Mo` : "Le jeu arrive...";
+      if (charge.fresh > 0 && hint.textContent === "") hint.textContent = "Seulement la première fois. Ensuite, le jeu s'ouvre vite.";
+    }
+
+    function showProblem(error) {
+      console.error(error);
+      isStarting = true;
+      text.textContent = "Le jeu n'a pas pu démarrer.";
+      // Une photo de cet écran suffit pour comprendre ce qui s'est passé.
+      hint.textContent = String(error && error.message || error).slice(0, 140);
+      const button = document.createElement("button");
+      button.textContent = "Réessayer";
+      button.onclick = () => location.reload();
+      document.getElementById("loading").append(button);
+    }
+
+    // Cette page est ancienne et ses fichiers ne sont plus sur le site : on prend la nouvelle, une seule fois.
+    async function takeNewPage(error) {
+      if (sessionStorage.getItem("nouvelle-page")) throw error;
+      sessionStorage.setItem("nouvelle-page", "1");
+      await fetch(location.pathname, { cache: "reload" });
+      location.reload();
+      await new Promise(() => {});
+    }
+
+    async function start() {
+      charge.onChange = showDownload;
+      const js = "application/javascript";
+      const arriving = Promise.all([charge.file(files.loader, js), charge.file(files.framework, js),
+        charge.file(files.code, "application/wasm"), charge.file(files.data, "application/octet-stream")]);
+      // La question « où jouer ? » n'attend pas la fin du téléchargement.
+      const pageReady = charge.file(files.page, js).then(charge.script).then(() => ludo.chooseWhere());
+      const [[loader, framework, code, data]] = await Promise.all([arriving, pageReady]);
+      isStarting = true;
+      text.textContent = "Le jeu s'ouvre...";
+      await charge.script(loader);
+      await createUnityInstance(document.getElementById("unity-canvas"), {
+        dataUrl: data,
+        frameworkUrl: framework,
+        codeUrl: code,
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "Mouhagaye",
+        productName: "Ludo",
+        productVersion: "1.0",
+        // Les numéros publics donnés par Google et Facebook. Vide : le bouton est caché.
+        googleClient: "",
+        facebookApp: "",
+        // L'adresse de la page de connexion chez Netlify, avec "/" à la fin. Vide : pas de connexion.
+        accountPage: "https://ludo-connexion.netlify.app/",
+        devicePixelRatio: Math.min(window.devicePixelRatio, 2),
+        // Les morceaux sont déjà gardés par la page.
+        cacheControl: () => "no-store",
+      }, progress => { bar.style.width = 85 + 15 * progress + "%"; });
+      sessionStorage.removeItem("nouvelle-page");
+      document.getElementById("loading").remove();
+      [loader, framework, code, data].forEach(url => URL.revokeObjectURL(url));
+      charge.clean(files);
+    }
+
+    start().catch(error => error.gone ? takeNewPage(error) : Promise.reject(error)).catch(showProblem);
   </script>
 </body>
 </html>
