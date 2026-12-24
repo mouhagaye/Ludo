@@ -19,13 +19,15 @@ async function answer(event, request, url) {
   const store = await caches.open(PAGE).catch(() => null);
   // Un lien d'invitation (?partie=...) ouvre la même page.
   const name = url.origin + url.pathname;
+  const kept = store && await store.match(name).catch(() => null);
+  // Un GIF ne change jamais : une fois arrivé, il ne redemande rien à internet.
+  if (kept && url.pathname.endsWith(".gif")) return kept;
   // L'adresse et pas la demande elle-même : sinon Chrome peut rendre sa vieille copie de la page.
   const fresh = fetch(url.href, { cache: "no-cache" }).then(async response => {
     if (response.ok && !response.redirected && store) await store.put(name, response.clone()).catch(() => {});
     return response;
   });
   event.waitUntil(fresh.catch(() => {}));
-  const kept = store && await store.match(name).catch(() => null);
   try {
     if (!kept) return await fresh;
     return await Promise.race([fresh.then(r => r.ok ? r : kept), new Promise(resolve => setTimeout(() => resolve(kept), PATIENCE))]);
