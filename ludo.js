@@ -129,5 +129,18 @@ window.ludo = (() => {
     ]));
   }
 
-  return { isApp, install, askCode, chooseWhere, codeFrom };
+  // Vrai si cette photo va dans un jeu pour tous. Le filtre, 4 Mo, n'arrive que la première fois qu'on choisit une photo.
+  const CHECK_TIME = 60000;
+  function checkPhoto(canvas) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker("filtre/filtre.js");
+      const end = (finish, value) => { clearTimeout(late); worker.terminate(); finish(value); };
+      const late = setTimeout(() => end(reject, "Filtre trop lent"), CHECK_TIME);
+      worker.onerror = event => end(reject, "Filtre : " + event.message);
+      worker.onmessage = ({ data }) => data.error ? end(reject, data.error) : end(resolve, data.good);
+      worker.postMessage(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height));
+    });
+  }
+
+  return { isApp, install, askCode, chooseWhere, codeFrom, checkPhoto };
 })();
